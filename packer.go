@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -86,4 +87,43 @@ func splitScore(text string) (int, string) {
 		return n, ""
 	}
 	return n, strings.TrimSpace(rest)
+}
+
+// cost estimates the tokens a snippet occupies in the rendered block.
+func cost(s Snippet) int {
+	return EstimateTokens(s.Text) + EstimateTokens(s.Path) + 4
+}
+
+// Pack keeps snippets in priority order until the next one would exceed budget.
+func Pack(snippets []Snippet, budget int) []Snippet {
+	if budget <= 0 {
+		return nil
+	}
+	chosen := make([]Snippet, 0, len(snippets))
+	used := 0
+	for _, s := range snippets {
+		next := cost(s)
+		if used+next > budget {
+			continue
+		}
+		chosen = append(chosen, s)
+		used += next
+	}
+	return chosen
+}
+
+// Render writes the chosen snippets as one context block with a running total.
+func Render(chosen []Snippet, budget int) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "context budget: %d tokens\n", budget)
+	used := 0
+	for i, s := range chosen {
+		next := cost(s)
+		used += next
+		fmt.Fprintf(&b, "\n[%d] %s (~%d tokens)\n", i+1, s.Path, next)
+		b.WriteString(s.Text)
+		b.WriteString("\n")
+	}
+	fmt.Fprintf(&b, "\ntotal: %d/%d tokens across %d snippets\n", used, budget, len(chosen))
+	return b.String()
 }
